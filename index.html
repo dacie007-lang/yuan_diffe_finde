@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>우리 가족 틀린그림찾기</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 귀여운 한글 폰트 (Jua) 및 기본 폰트 로드 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <!-- Tone.js (외부 음원 없이 효과음 생성) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Confetti 효과 라이브러리 -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Jua', sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            background: linear-gradient(135deg, #fff1f2 0%, #fef3c7 50%, #e0f2fe 100%);
+            min-height: 100vh;
+        }
+
+        /* 귀여운 버튼 3D 효과 */
+        .btn-cute {
+            transition: all 0.1s ease;
+            box-shadow: 0 5px 0 rgba(0,0,0,0.15);
+        }
+        .btn-cute:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0,0,0,0.15);
+        }
+
+        /* 캔버스 반응형 컨테이너 */
+        .canvas-box {
+            position: relative;
+            overflow: hidden;
+            border-radius: 1.25rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            background-color: #ffffff;
+            border: 4px solid #ffffff;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            cursor: pointer;
+        }
+
+        /* 정답 동그라미 애니메이션 */
+        @keyframes popIn {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+            60% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+        .found-marker {
+            position: absolute;
+            border: 5px solid #ef4444;
+            border-radius: 9999px;
+            box-shadow: 0 0 0 3px #ffffff, inset 0 0 0 2px #ffffff;
+            pointer-events: none;
+            animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            z-index: 10;
+        }
+
+        /* 힌트 반짝임 애니메이션 */
+        @keyframes hintPulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(0.9); opacity: 0.9; box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.8); }
+            50% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; box-shadow: 0 0 20px 10px rgba(250, 204, 21, 0.5); }
+        }
+        .hint-marker {
+            position: absolute;
+            border: 6px dashed #facc15;
+            border-radius: 9999px;
+            pointer-events: none;
+            animation: hintPulse 1s infinite;
+            z-index: 20;
+        }
+
+        /* 오답 X 표시 */
+        @keyframes shakeFade {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            25% { transform: translate(-55%, -50%) scale(1.1); }
+            50% { transform: translate(-45%, -50%) scale(1.1); }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+        }
+        .wrong-marker {
+            position: absolute;
+            color: #ef4444;
+            font-size: 2.5rem;
+            font-weight: bold;
+            pointer-events: none;
+            text-shadow: 0 0 6px #fff, 0 0 10px #fff;
+            animation: shakeFade 0.6s ease-out forwards;
+            z-index: 15;
+        }
+    </style>
+</head>
+<body class="p-3 sm:p-5 flex flex-col items-center justify-between">
+
+    <!-- 상단 헤더 영역 -->
+    <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-3 mb-4 bg-white/80 backdrop-blur-sm p-3 sm:p-4 rounded-3xl shadow-md border-2 border-white">
+        <div class="flex items-center gap-2">
+            <span class="text-3xl sm:text-4xl">🔍</span>
+            <div>
+                <h1 class="text-xl sm:text-2xl text-rose-500 leading-tight">우리 가족 틀린그림찾기</h1>
+                <p id="stageInfo" class="text-sm text-gray-500">예시 놀이 모드</p>
+            </div>
+        </div>
+
+        <!-- 진행 상태 (별 3개) -->
+        <div class="flex items-center gap-2 bg-amber-50 px-4 py-2 rounded-2xl border-2 border-amber-200">
+            <span class="text-amber-600 text-sm sm:text-base mr-1">찾은 곳:</span>
+            <div id="starsContainer" class="flex gap-1 text-2xl sm:text-3xl">
+                <span class="text-gray-300 transition-transform duration-300">⭐</span>
+                <span class="text-gray-300 transition-transform duration-300">⭐</span>
+                <span class="text-gray-300 transition-transform duration-300">⭐</span>
+            </div>
+        </div>
+
+        <!-- 버튼 그룹 -->
+        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <!-- 숨겨진 파일 입력 (최대 20장) -->
+            <input type="file" id="photoInput" accept="image/*" multiple class="hidden">
+            <button onclick="document.getElementById('photoInput').click()" 
+                class="btn-cute bg-sky-400 hover:bg-sky-500 text-white px-4 py-2.5 rounded-2xl text-base sm:text-lg flex items-center gap-1.5 flex-1 sm:flex-none justify-center">
+                <span>📸</span> 사진 고르기 (최대 20장)
+            </button>
+            <button onclick="showHint()" 
+                class="btn-cute bg-amber-400 hover:bg-amber-500 text-white px-4 py-2.5 rounded-2xl text-base sm:text-lg flex items-center gap-1.5">
+                <span>💡</span> 힌트
+            </button>
+        </div>
+    </header>
+
+    <!-- 안내 배너 -->
+    <div id="messageBanner" class="w-full max-w-5xl text-center mb-3">
+        <p class="inline-block bg-white/90 text-gray-700 px-5 py-1.5 rounded-full text-sm sm:text-base shadow-sm border border-pink-100">
+            두 그림에서 <span class="text-rose-500 font-bold">다른 곳 3개</span>를 찾아 터치해 보세요! (사진을 고르면 우리 가족 사진으로 놀 수 있어요!)
+        </p>
+    </div>
+
+    <!-- 메인 게임 영역 (반응형: 모바일은 위/아래, 태블릿/PC는 왼쪽/오른쪽) -->
+    <main class="w-full max-w-5xl flex-1 flex flex-col md:flex-row items-center justify-center gap-4">
+        <!-- 원본 그림 -->
+        <div class="w-full md:w-1/2 flex flex-col items-center">
+            <span class="mb-1.5 px-3 py-0.5 bg-white/80 rounded-full text-sm text-sky-600 shadow-sm">원본 사진</span>
+            <div class="canvas-box w-full" id="leftContainer">
+                <canvas id="originalCanvas"></canvas>
+            </div>
+        </div>
+
+        <!-- 틀린 그림 -->
+        <div class="w-full md:w-1/2 flex flex-col items-center">
+            <span class="mb-1.5 px-3 py-0.5 bg-white/80 rounded-full text-sm text-rose-500 shadow-sm">어디가 다를까?</span>
+            <div class="canvas-box w-full" id="rightContainer">
+                <canvas id="modifiedCanvas"></canvas>
+            </div>
+        </div>
+    </main>
+
+    <!-- 하단 컨트롤 바 (다음 사진 / 다시 만들기) -->
+    <footer class="w-full max-w-5xl mt-4 flex items-center justify-center gap-3 pb-2">
+        <button id="prevBtn" onclick="changePhoto(-1)" 
+            class="btn-cute bg-white hover:bg-gray-50 text-gray-600 px-4 py-2.5 rounded-2xl text-base border-2 border-gray-200 hidden">
+            ⬅️ 이전 사진
+        </button>
+        <button onclick="regenerateDifferences()" 
+            class="btn-cute bg-purple-400 hover:bg-purple-500 text-white px-5 py-2.5 rounded-2xl text-base sm:text-lg flex items-center gap-1.5">
+            <span>🎲</span> 문제 새로 만들기
+        </button>
+        <button id="nextBtn" onclick="changePhoto(1)" 
+            class="btn-cute bg-emerald-400 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-2xl text-base sm:text-lg hidden">
+            다음 사진 ➡️
+        </button>
+    </footer>
+
+    <!-- 스테이지 클리어 모달 (alert 대신 사용) -->
+    <div id="clearModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl border-4 border-amber-300 transform transition-all">
+            <div class="text-6xl mb-3">🎉</div>
+            <h2 class="text-3xl text-rose-500 mb-2">우와! 다 찾았어요!</h2>
+            <p class="text-gray-600 text-lg mb-6">정말 대단한 탐정님이네요!</p>
+            <div class="flex flex-col gap-3">
+                <button id="modalNextBtn" onclick="nextAfterClear()" 
+                    class="btn-cute bg-emerald-400 hover:bg-emerald-500 text-white py-3 rounded-2xl text-xl w-full">
+                    다음 사진 도전! ➡️
+                </button>
+                <button onclick="replaySamePhoto()" 
+                    class="btn-cute bg-sky-400 hover:bg-sky-500 text-white py-3 rounded-2xl text-xl w-full">
+                    이 사진으로 또 하기 🎲
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 전역 변수 및 상태 관리
+        // ==========================================
+        const MAX_PHOTOS = 20;
+        const TOTAL_DIFFS = 3; // 5살 아이 맞춤: 3곳 찾기
+        let uploadedImages = []; // 업로드된 Image 객체 배열
+        let currentIndex = 0;    // 현재 보고 있는 사진 인덱스
+        let currentImage = null; // 현재 그려진 Image 또는 가상 캔버스
+        let differences = [];    // 틀린 곳 좌표 및 반경 정보 [{x, y, r, found}]
+        let foundCount = 0;
+        let hintTimeout = null;
+        let isAudioInitialized = false;
+
+        // DOM 요소
+        const originalCanvas = document.getElementById('originalCanvas');
+        const modifiedCanvas = document.getElementById('modifiedCanvas');
+        const origCtx = originalCanvas.getContext('2d');
+        const modCtx = modifiedCanvas.getContext('2d');
+        const leftContainer = document.getElementById('leftContainer');
+        const rightContainer = document.getElementById('rightContainer');
+        const photoInput = document.getElementById('photoInput');
+        const stageInfo = document.getElementById('stageInfo');
+        const starsContainer = document.getElementById('starsContainer');
+        const clearModal = document.getElementById('clearModal');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const modalNextBtn = document.getElementById('modalNextBtn');
+
+        // 5살 아이가 좋아할 귀여운 이모티콘 스티커 모음
+        const STICKERS = ['⭐', '❤️', '🌈', '🦋', '🌸', '🍓', '🍩', '🎈', '🐶', '🐱', '🦖', '🍦', '👑', '🎀', '🍀', '☀️'];
+
+        // ==========================================
+        // 2. 효과음 (Tone.js)
+        // ==========================================
+        let synth = null;
+        function initAudio() {
+            if (!isAudioInitialized) {
+                Tone.start().catch(() => {});
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                isAudioInitialized = true;
+            }
+        }
+
+        function playSound(type) {
+            try {
+                initAudio();
+                if (!synth) return;
+                const now = Tone.now();
+                if (type === 'correct') {
+                    // 딩동댕!
+                    synth.triggerAttackRelease("C5", "8n", now);
+                    synth.triggerAttackRelease("E5", "8n", now + 0.1);
+                    synth.triggerAttackRelease("G5", "4n", now + 0.2);
+                } else if (type === 'wrong') {
+                    // 띡!
+                    synth.triggerAttackRelease("A3", "16n", now);
+                } else if (type === 'win') {
+                    // 축하 팡파르
+                    synth.triggerAttackRelease("C5", "8n", now);
+                    synth.triggerAttackRelease("E5", "8n", now + 0.12);
+                    synth.triggerAttackRelease("G5", "8n", now + 0.24);
+                    synth.triggerAttackRelease("C6", "2n", now + 0.36);
+                }
+            } catch (e) {
+                console.log("Audio play skipped:", e);
+            }
+        }
+
+        // ==========================================
+        // 3. 기본 예시 그림 생성 (올려주신 빨간 배경 느낌의 귀여운 일러스트)
+        // ==========================================
+        function createDefaultSampleCanvas() {
+            const c = document.createElement('canvas');
+            c.width = 600;
+            c.height = 800;
+            const ctx = c.getContext('2d');
+
+            // 빨간 배경 (올려주신 사진과 유사한 따뜻한 레드 톤)
+            ctx.fillStyle = '#e11d48';
+            ctx.fillRect(0, 0, c.width, c.height);
+
+            // 그림자 느낌
+            ctx.fillStyle = 'rgba(0,0,0,0.12)';
+            ctx.beginPath();
+            ctx.ellipse(300, 690, 160, 35, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 아래 책 더미
+            const books = [
+                { y: 580, h: 40, color: '#38bdf8' },
+                { y: 540, h: 40, color: '#facc15' },
+                { y: 500, h: 40, color: '#4ade80' }
+            ];
+            books.forEach((b, i) => {
+                ctx.fillStyle = b.color;
+                ctx.beginPath();
+                ctx.roundRect(140 + i*10, b.y, 320 - i*20, b.h, 10);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(150 + i*10, b.y + 8, 290 - i*20, b.h - 16);
+            });
+
+            // 귀여운 캐릭터 몸통/옷
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(210, 320, 180, 160, 35);
+            ctx.fill();
+
+            // 얼굴
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(300, 260, 85, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 머리 (양갈래)
+            ctx.fillStyle = '#1f2937';
+            ctx.beginPath();
+            ctx.arc(300, 235, 85, Math.PI, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath(); ctx.arc(215, 200, 25, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(385, 200, 25, 0, Math.PI * 2); ctx.fill();
+
+            // 눈과 입
+            ctx.fillStyle = '#1f2937';
+            ctx.beginPath(); ctx.arc(270, 260, 9, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(330, 260, 9, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fb7185';
+            ctx.beginPath(); ctx.arc(250, 280, 12, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(350, 280, 12, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#1f2937';
+            ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(300, 275, 20, 0.2, Math.PI - 0.2); ctx.stroke();
+
+            // 들고 있는 노트북
+            ctx.fillStyle = '#e2e8f0';
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.roundRect(180, 340, 240, 160, 16);
+            ctx.fill();
+            ctx.stroke();
+
+            // 노트북 중앙 사과 모양(단순화)
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath(); ctx.arc(300, 420, 22, 0, Math.PI * 2); ctx.fill();
+
+            // 하단 안내 문구
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            ctx.font = 'bold 28px Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('위 [사진 고르기] 버튼으로 우리 가족 사진을 올려보세요!', 300, 755);
+
+            return c;
+        }
+
+        // ==========================================
+        // 4. 사진 업로드 처리 (최대 20장)
+        // ==========================================
+        photoInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files).slice(0, MAX_PHOTOS);
+            if (files.length === 0) return;
+
+            uploadedImages = [];
+            let loadedCount = 0;
+
+            files.forEach((file) => {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        uploadedImages.push(img);
+                        loadedCount++;
+                        if (loadedCount === files.length) {
+                            currentIndex = 0;
+                            updateNavButtons();
+                            loadGameWithSource(uploadedImages[currentIndex]);
+                        }
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        });
+
+        function updateNavButtons() {
+            if (uploadedImages.length > 1) {
+                prevBtn.classList.remove('hidden');
+                nextBtn.classList.remove('hidden');
+                modalNextBtn.classList.remove('hidden');
+            } else {
+                prevBtn.classList.add('hidden');
+                nextBtn.classList.add('hidden');
+                modalNextBtn.classList.add('hidden');
+            }
+            if (uploadedImages.length > 0) {
+                stageInfo.textContent = `사진 ${currentIndex + 1} / ${uploadedImages.length}`;
+            } else {
+                stageInfo.textContent = `예시 놀이 모드`;
+            }
+        }
+
+        function changePhoto(delta) {
+            if (uploadedImages.length <= 1) return;
+            currentIndex = (currentIndex + delta + uploadedImages.length) % uploadedImages.length;
+            updateNavButtons();
+            loadGameWithSource(uploadedImages[currentIndex]);
+        }
+
+        // ==========================================
+        // 5. 게임 세팅 및 자동 틀린그림 생성 (5살 맞춤!)
+        // ==========================================
+        function loadGameWithSource(sourceImg) {
+            currentImage = sourceImg;
+            clearMarkers();
+            foundCount = 0;
+            updateStars();
+            differences = [];
+
+            // 해상도 최적화 (최대 가로 800px 정도로 맞춰 휴대폰에서도 부드럽게 작동)
+            const maxDim = 800;
+            let w = sourceImg.width;
+            let h = sourceImg.height;
+            if (w > maxDim || h > maxDim) {
+                if (w > h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                }
+            }
+
+            originalCanvas.width = w;
+            originalCanvas.height = h;
+            modifiedCanvas.width = w;
+            modifiedCanvas.height = h;
+
+            // 1) 원본 및 수정본에 동일하게 그리기
+            origCtx.clearRect(0, 0, w, h);
+            origCtx.drawImage(sourceImg, 0, 0, w, h);
+            modCtx.clearRect(0, 0, w, h);
+            modCtx.drawImage(sourceImg, 0, 0, w, h);
+
+            // 2) 서로 겹치지 않는 틀린 곳 좌표(TOTAL_DIFFS개) 생성
+            const minDim = Math.min(w, h);
+            const r = Math.max(32, Math.round(minDim * 0.1)); // 5살 아이가 찾기 쉬운 적당한 크기
+            const margin = r * 1.3;
+            let attempts = 0;
+
+            while (differences.length < TOTAL_DIFFS && attempts < 200) {
+                attempts++;
+                const x = margin + Math.random() * (w - margin * 2);
+                const y = margin + Math.random() * (h - margin * 2);
+
+                const isOverlap = differences.some(d => Math.hypot(d.x - x, d.y - y) < r * 2.5);
+                if (!isOverlap) {
+                    differences.push({ x, y, r, found: false });
+                }
+            }
+
+            // 3) 각 위치에 확실히 눈에 띄는 3가지 변형 적용 (1: 색상 변경, 2: 귀여운 스티커, 3: 형태 변경 - 좌우 반전/기울이기)
+            // 세 가지 변형 방식을 섞어서 하나씩 모두 적용되도록 셔플
+            const transformModes = ['color', 'sticker', 'flip'];
+            transformModes.sort(() => Math.random() - 0.5);
+
+            differences.forEach((d, idx) => {
+                const mode = transformModes[idx % transformModes.length];
+
+                if (mode === 'color') {
+                    // 1. 확실한 색상 변경 (옷이나 소품, 배경의 색상이 확 다르게 변함)
+                    modCtx.save();
+                    modCtx.beginPath();
+                    modCtx.arc(d.x, d.y, d.r * 0.95, 0, Math.PI * 2);
+                    modCtx.clip();
+                    // 채도와 색상을 크게 회전시켜 아이가 한눈에 알아볼 수 있게 변경
+                    modCtx.filter = 'hue-rotate(180deg) saturate(2.5) brightness(1.1)';
+                    modCtx.drawImage(sourceImg, 0, 0, w, h);
+                    modCtx.restore();
+                } else if (mode === 'sticker') {
+                    // 2. 귀여운 이모티콘 스티커 추가 (크고 선명하게 배치)
+                    const sticker = STICKERS[Math.floor(Math.random() * STICKERS.length)];
+                    modCtx.save();
+                    modCtx.translate(d.x, d.y);
+                    // 살짝 귀여운 각도로 기울이기
+                    const angle = (Math.random() - 0.5) * 0.5;
+                    modCtx.rotate(angle);
+                    const fontSize = Math.round(d.r * 1.45);
+                    modCtx.font = `${fontSize}px sans-serif`;
+                    modCtx.textAlign = 'center';
+                    modCtx.textBaseline = 'middle';
+                    // 스티커가 배경과 잘 구분되도록 은은한 그림자 추가
+                    modCtx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+                    modCtx.shadowBlur = 8;
+                    modCtx.shadowOffsetX = 2;
+                    modCtx.shadowOffsetY = 3;
+                    modCtx.fillText(sticker, 0, 0);
+                    modCtx.restore();
+                } else if (mode === 'flip') {
+                    // 3. 형태 변경 (부분 좌우 반전 + 살짝 기울이고 키워서 모양이 확 달라 보이게 함)
+                    modCtx.save();
+                    modCtx.beginPath();
+                    modCtx.arc(d.x, d.y, d.r * 0.95, 0, Math.PI * 2);
+                    modCtx.clip();
+
+                    modCtx.translate(d.x, d.y);
+                    modCtx.rotate(0.35); // 살짝 비틀기
+                    modCtx.scale(-1.25, 1.25); // 거울처럼 반전 + 확대
+                    modCtx.drawImage(
+                        sourceImg,
+                        0, 0, sourceImg.width, sourceImg.height,
+                        -d.x, -d.y, w, h
+                    );
+                    modCtx.restore();
+                }
+            });
+        }
+
+        function regenerateDifferences() {
+            if (currentImage) {
+                loadGameWithSource(currentImage);
+            }
+        }
+
+        // ==========================================
+        // 6. 터치 / 클릭 정답 판정 로직
+        // ==========================================
+        function handleCanvasTap(event, targetCanvas) {
+            event.preventDefault();
+            initAudio();
+
+            const rect = targetCanvas.getBoundingClientRect();
+            const scaleX = targetCanvas.width / rect.width;
+            const scaleY = targetCanvas.height / rect.height;
+
+            const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+            const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+            const canvasX = (clientX - rect.left) * scaleX;
+            const canvasY = (clientY - rect.top) * scaleY;
+
+            // 5살 아이의 손가락 터치를 배려하여 판정 범위를 실제 그림보다 1.35배 넓게 설정
+            let hitIndex = -1;
+            differences.forEach((d, idx) => {
+                if (!d.found) {
+                    const dist = Math.hypot(d.x - canvasX, d.y - canvasY);
+                    if (dist <= d.r * 1.35) {
+                        hitIndex = idx;
+                    }
+                }
+            });
+
+            if (hitIndex !== -1) {
+                const diff = differences[hitIndex];
+                diff.found = true;
+                foundCount++;
+                playSound('correct');
+                removeHintMarkers();
+                drawFoundCircle(leftContainer, originalCanvas, diff);
+                drawFoundCircle(rightContainer, modifiedCanvas, diff);
+                updateStars();
+
+                if (foundCount === differences.length) {
+                    setTimeout(handleStageClear, 450);
+                }
+            } else {
+                playSound('wrong');
+                const container = targetCanvas === originalCanvas ? leftContainer : rightContainer;
+                const percentX = ((clientX - rect.left) / rect.width) * 100;
+                const percentY = ((clientY - rect.top) / rect.height) * 100;
+                showWrongMarker(container, percentX, percentY);
+            }
+        }
+
+        originalCanvas.addEventListener('click', (e) => handleCanvasTap(e, originalCanvas));
+        modifiedCanvas.addEventListener('click', (e) => handleCanvasTap(e, modifiedCanvas));
+
+        // 마커 그리기 (퍼센트 좌표 사용으로 화면 크기 변경에도 위치 고정)
+        function drawFoundCircle(container, canvas, diff) {
+            const marker = document.createElement('div');
+            marker.className = 'found-marker';
+            marker.style.left = `${(diff.x / canvas.width) * 100}%`;
+            marker.style.top = `${(diff.y / canvas.height) * 100}%`;
+            const sizePercent = ((diff.r * 2.1) / canvas.width) * 100;
+            marker.style.width = `${sizePercent}%`;
+            marker.style.aspectRatio = '1 / 1';
+            container.appendChild(marker);
+        }
+
+        function showWrongMarker(container, percentX, percentY) {
+            const el = document.createElement('div');
+            el.className = 'wrong-marker';
+            el.textContent = '❌';
+            el.style.left = `${percentX}%`;
+            el.style.top = `${percentY}%`;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 600);
+        }
+
+        function showHint() {
+            const target = differences.find(d => !d.found);
+            if (!target) return;
+            removeHintMarkers();
+
+            [leftContainer, rightContainer].forEach((container, i) => {
+                const canvas = i === 0 ? originalCanvas : modifiedCanvas;
+                const marker = document.createElement('div');
+                marker.className = 'hint-marker';
+                marker.style.left = `${(target.x / canvas.width) * 100}%`;
+                marker.style.top = `${(target.y / canvas.height) * 100}%`;
+                const sizePercent = ((target.r * 2.4) / canvas.width) * 100;
+                marker.style.width = `${sizePercent}%`;
+                marker.style.aspectRatio = '1 / 1';
+                container.appendChild(marker);
+            });
+
+            clearTimeout(hintTimeout);
+            hintTimeout = setTimeout(removeHintMarkers, 3000);
+        }
+
+        function removeHintMarkers() {
+            document.querySelectorAll('.hint-marker').forEach(el => el.remove());
+        }
+
+        function clearMarkers() {
+            document.querySelectorAll('.found-marker, .hint-marker, .wrong-marker').forEach(el => el.remove());
+        }
+
+        function updateStars() {
+            const stars = starsContainer.children;
+            for (let i = 0; i < stars.length; i++) {
+                if (i < foundCount) {
+                    stars[i].classList.remove('text-gray-300');
+                    stars[i].classList.add('text-amber-400', 'scale-125');
+                    setTimeout(() => stars[i].classList.remove('scale-125'), 250);
+                } else {
+                    stars[i].classList.add('text-gray-300');
+                    stars[i].classList.remove('text-amber-400');
+                }
+            }
+        }
+
+        // 스테이지 클리어 축하 효과
+        function handleStageClear() {
+            playSound('win');
+            if (typeof confetti === 'function') {
+                confetti({
+                    particleCount: 100,
+                    spread: 70,
+                    origin: { y: 0.6 }
+                });
+            }
+            clearModal.classList.remove('hidden');
+            clearModal.classList.add('flex');
+        }
+
+        function nextAfterClear() {
+            clearModal.classList.add('hidden');
+            clearModal.classList.remove('flex');
+            changePhoto(1);
+        }
+
+        function replaySamePhoto() {
+            clearModal.classList.add('hidden');
+            clearModal.classList.remove('flex');
+            regenerateDifferences();
+        }
+
+        // ==========================================
+        // 7. 초기 실행
+        // ==========================================
+        window.onload = function() {
+            const sample = createDefaultSampleCanvas();
+            loadGameWithSource(sample);
+        };
+    </script>
+</body>
+</html>
