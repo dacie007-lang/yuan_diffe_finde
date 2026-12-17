@@ -462,21 +462,27 @@
 
             // 3) 각 위치에 확실히 눈에 띄는 3가지 변형 적용 (1: 색상 변경, 2: 귀여운 스티커, 3: 형태 변경 - 좌우 반전/기울이기)
             // 세 가지 변형 방식을 섞어서 하나씩 모두 적용되도록 셔플
-            const transformModes = ['color', 'sticker', 'flip'];
+            const transformModes = ['color', 'sticker', 'sticker'];
             transformModes.sort(() => Math.random() - 0.5);
+
+            // 단색 배경이나 흰색 옷에서도 확실히 티가 나는 선명한 색상 틴트 모음
+            const COLOR_TINTS = ['#3b82f6', '#10b981', '#eab308', '#a855f7', '#06b6d4', '#f97316'];
 
             differences.forEach((d, idx) => {
                 const mode = transformModes[idx % transformModes.length];
 
                 if (mode === 'color') {
-                    // 1. 확실한 색상 변경 (옷이나 소품, 배경의 색상이 확 다르게 변함)
+                    // 1. 확실한 색상 변경 (보색/선명한 컬러 오버레이로 흰색이나 단색 배경에서도 확 티가 남)
+                    const tint = COLOR_TINTS[Math.floor(Math.random() * COLOR_TINTS.length)];
                     modCtx.save();
                     modCtx.beginPath();
                     modCtx.arc(d.x, d.y, d.r * 0.95, 0, Math.PI * 2);
                     modCtx.clip();
-                    // 채도와 색상을 크게 회전시켜 아이가 한눈에 알아볼 수 있게 변경
-                    modCtx.filter = 'hue-rotate(180deg) saturate(2.5) brightness(1.1)';
-                    modCtx.drawImage(sourceImg, 0, 0, w, h);
+
+                    // 원본 명암은 살리면서 색상만 확 바꾸는 multiply + screen 조합
+                    modCtx.globalAlpha = 0.55;
+                    modCtx.fillStyle = tint;
+                    modCtx.fillRect(d.x - d.r, d.y - d.r, d.r * 2, d.r * 2);
                     modCtx.restore();
                 } else if (mode === 'sticker') {
                     // 2. 귀여운 이모티콘 스티커 추가 (크고 선명하게 배치)
@@ -496,22 +502,6 @@
                     modCtx.shadowOffsetX = 2;
                     modCtx.shadowOffsetY = 3;
                     modCtx.fillText(sticker, 0, 0);
-                    modCtx.restore();
-                } else if (mode === 'flip') {
-                    // 3. 형태 변경 (부분 좌우 반전 + 살짝 기울이고 키워서 모양이 확 달라 보이게 함)
-                    modCtx.save();
-                    modCtx.beginPath();
-                    modCtx.arc(d.x, d.y, d.r * 0.95, 0, Math.PI * 2);
-                    modCtx.clip();
-
-                    modCtx.translate(d.x, d.y);
-                    modCtx.rotate(0.35); // 살짝 비틀기
-                    modCtx.scale(-1.25, 1.25); // 거울처럼 반전 + 확대
-                    modCtx.drawImage(
-                        sourceImg,
-                        0, 0, sourceImg.width, sourceImg.height,
-                        -d.x, -d.y, w, h
-                    );
                     modCtx.restore();
                 }
             });
